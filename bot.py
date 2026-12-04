@@ -33,8 +33,6 @@ TOKEN = os.getenv("BOT_TOKEN", "").strip()
 MAX_FILE_MB = int(os.getenv("MAX_FILE_MB", "20"))
 MAX_PDF_PAGES = int(os.getenv("MAX_PDF_PAGES", "30"))
 MAX_FILE_BYTES = MAX_FILE_MB * 1024 * 1024
-MAX_QUEUE_FILES = 10
-MAX_QUEUE_TOTAL_BYTES = MAX_FILE_BYTES
 MAX_OUTPUT_BYTES = 45 * 1024 * 1024
 MAX_IMAGE_PIXELS = 25_000_000
 Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
@@ -51,7 +49,6 @@ def main_keyboard():
     rows = [
         [InlineKeyboardButton("🖼 صورة إلى Word", callback_data="image_word")],
         [InlineKeyboardButton("📝 نص إلى Word أو PDF", callback_data="text_doc")],
-        [InlineKeyboardButton("📚 صور متعددة إلى PDF", callback_data="images_pdf")],
         [InlineKeyboardButton("📄 PDF إلى Word", callback_data="pdf_word"),
          InlineKeyboardButton("Word إلى PDF", callback_data="word_pdf")],
         [InlineKeyboardButton("🧩 PDF إلى صور", callback_data="pdf_images")],
@@ -90,69 +87,10 @@ async def choose(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data.clear()
         context.user_data["operation"] = key
         return
-    if key in ("images_pdf", "pdf_merge"):
-        context.user_data.clear()
-        context.user_data["operation"] = key
-        context.user_data["queued_files"] = []
-        return
     if key in ("pdf_word", "word_pdf", "pdf_images", "pdf_split", "pdf_compress", "pdf_text"):
         context.user_data.clear()
         context.user_data["operation"] = key
         return
-
-
-async def finish_queue(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    q = update.callback_query
-    op = context.user_data.get("operation")
-    files = context.user_data.get("queued_files", [])
-    if not files:
-        context.user_data.clear()
-        await q.edit_message_text("لم يصلني أي ملف. اختر الخدمة من جديد.", reply_markup=main_keyboard())
-        return
-    try:
-        with tempfile.TemporaryDirectory(prefix="muhawwil_") as td:
-            paths = [Path(td) / item["name"] for item in files]
-            for item, path in zip(files, paths):
-                path.write_bytes(item["data"])
-            output = process_queue(op, paths, Path(td))
-            await send_output(q.message, output)
-    except Exception as exc:
-        log.exception("Queue processing failed")
-        await q.message.reply_text(f"تعذر إكمال العملية: {safe_error(exc)}")
-    finally:
-        context.user_data.clear()
-        await q.message.reply_text("يمكنك اختيار خدمة أخرى:", reply_markup=main_keyboard())
-
-
-def process_queue(op, paths, workdir):
-    out = workdir / "النتيجة.pdf"
-    if op == "images_pdf":
-        if not paths or len(paths) > MAX_QUEUE_FILES:
-            raise ValueError(f"يمكنك دمج ما يصل إلى {MAX_QUEUE_FILES} صور في العملية الواحدة.")
-        imgs = []
-        for path in paths:
-            with Image.open(path) as image:
-                imgs.append(image.convert("RGB"))
-        imgs[0].save(out, save_all=True, append_images=imgs[1:])
-        for image in imgs:
-            image.close()
-        return out
-    if op == "pdf_merge":
-        writer = PdfWriter()
-        total_pages = 0
-        for p in paths:
-            reader = PdfReader(str(p))
-            if len(reader.pages) == 0:
-                raise ValueError("أحد ملفات PDF لا يحتوي على صفحات.")
-            total_pages += len(reader.pages)
-            if total_pages > MAX_PDF_PAGES:
-                raise ValueError(f"لا يمكن أن يتجاوز الملف المدمج {MAX_PDF_PAGES} صفحة إجمالاً.")
-            for page in reader.pages:
-                writer.add_page(page)
-        with out.open("wb") as f:
-            writer.write(f)
-        return out
-    raise ValueError("عملية الملفات المتعددة غير معروفة.")
 
 
 async def receive_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -250,25 +188,9 @@ async def receive_file(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "pdf_word": {".pdf"}, "word_pdf": {".docx"},
         "pdf_images": {".pdf"}, "image_convert": {".png", ".jpg", ".jpeg", ".webp"},
         "pdf_split": {".pdf"}, "pdf_compress": {".pdf"}, "pdf_text": {".pdf"},
-        "images_pdf": {".png", ".jpg", ".jpeg", ".webp"},
-        "pdf_merge": {".pdf"},
     }
     if op in allowed and suffix not in allowed[op]:
         await update.message.reply_text("صيغة الملف غير مناسبة لهذه الخدمة.")
-        return
-
-    if op in ("images_pdf", "pdf_merge"):
-        queue = context.user_data.setdefault("queued_files", [])
-        if len(queue) >= MAX_QUEUE_FILES:
-            await update.message.reply_text(f"وصلت إلى الحد الأقصى وهو {MAX_QUEUE_FILES} ملفات في الطلب الواحد. اضغط «إنهاء وتجهيز الملف».")
-            return
-        data = bytes(await tg_file.download_as_bytearray())
-        queued_size = sum(len(item.get("data", b"")) for item in queue)
-        if queued_size + len(data) > MAX_QUEUE_TOTAL_BYTES:
-            await update.message.reply_text(f"إجمالي حجم الملفات لا يمكن أن يتجاوز {MAX_FILE_MB} ميغابايت في الطلب الواحد.")
-            return
-        queue.append({"name": f"file_{len(queue)+1}{suffix}", "data": data})
-        # The webhook acknowledges each queued file immediately.
         return
 
     try:
@@ -452,8 +374,7 @@ def build_application(persistence=None):
     app = builder.build()
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("help", help_command))
-    app.add_handler(CallbackQueryHandler(choose, pattern=r"^(home|help|image_word|text_doc|images_pdf|pdf_word|word_pdf|pdf_images|image_convert|pdf_tools|img_ocr|img_embed|pdf_merge|pdf_split|pdf_compress|pdf_text)$"))
-    app.add_handler(CallbackQueryHandler(finish_queue, pattern=r"^finish_queue$"))
+    app.add_handler(CallbackQueryHandler(choose, pattern=r"^(home|help|image_word|text_doc|pdf_word|word_pdf|pdf_images|image_convert|pdf_tools|img_ocr|img_embed|pdf_split|pdf_compress|pdf_text)$"))
     app.add_handler(CallbackQueryHandler(text_format, pattern=r"^text_as_(docx|pdf)$"))
     app.add_handler(CallbackQueryHandler(image_format_choice, pattern=r"^fmt_(png|jpg|webp)$"))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, receive_text))
