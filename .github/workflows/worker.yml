@@ -29,7 +29,7 @@ jobs:
       BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
       SUPABASE_URL: https://wwwemnlyhwvpeltthcqn.supabase.co
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-      WORKER_BATCH_SIZE: "10"
+      WORKER_BATCH_SIZE: "20"
       WORKER_STALE_MINUTES: "20"
     steps:
       - name: Check required secrets
