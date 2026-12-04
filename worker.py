@@ -89,6 +89,13 @@ class SupabaseREST:
             json={"status": "pending", "claimed_at": None, "claimed_by": None},
         )
 
+    async def cleanup_expired_user_state(self):
+        cutoff = (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat()
+        await self.request(
+            "DELETE", "/telegram_user_state",
+            params={"updated_at": f"lt.{cutoff}"},
+        )
+
     async def pending(self):
         return await self.request(
             "GET", "/telegram_updates",
