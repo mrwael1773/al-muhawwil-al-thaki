@@ -78,7 +78,7 @@ class SupabaseREST:
             "POST", "/telegram_user_state",
             params={"on_conflict": "user_id"},
             headers={"Prefer": "resolution=merge-duplicates,return=minimal"},
-            json={"user_id": user_id, "data": pack(dict(data))},
+            json={"user_id": user_id, "data": pack(dict(data)), "updated_at": datetime.now(timezone.utc).isoformat()},
         )
 
     async def recover_stale(self):
@@ -175,7 +175,7 @@ class SupabaseREST:
             "POST", "/telegram_user_state",
             params={"on_conflict": "user_id"},
             headers={"Prefer": "resolution=merge-duplicates,return=minimal"},
-            json={"user_id": 0, "data": pack(data)},
+            json={"user_id": 0, "data": pack(data), "updated_at": datetime.now(timezone.utc).isoformat()},
         )
 
 
