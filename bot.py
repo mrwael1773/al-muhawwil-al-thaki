@@ -13,6 +13,9 @@ from telegram.ext import (
 from PIL import Image
 from docx import Document
 from docx.shared import Inches
+from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
 from pypdf import PdfReader, PdfWriter
 import fitz
 import pytesseract
@@ -30,6 +33,9 @@ TOKEN = os.getenv("BOT_TOKEN", "").strip()
 MAX_FILE_MB = int(os.getenv("MAX_FILE_MB", "20"))
 MAX_PDF_PAGES = int(os.getenv("MAX_PDF_PAGES", "30"))
 MAX_FILE_BYTES = MAX_FILE_MB * 1024 * 1024
+MAX_QUEUE_FILES = 10
+MAX_QUEUE_TOTAL_BYTES = MAX_FILE_BYTES
+MAX_OUTPUT_BYTES = 45 * 1024 * 1024
 PROCESSING_NOTICE = "⏳ تنبيه: قد يستغرق وصول نتيجة كل طلب نحو 5 دقائق أو أكثر؛ المدة غير ثابتة وتعتمد على ضغط التشغيل وحجم الملف."
 
 logging.basicConfig(
@@ -65,7 +71,7 @@ def image_word_keyboard():
 def pdf_tools_keyboard():
     return InlineKeyboardMarkup([
         [InlineKeyboardButton("دمج ملفات PDF", callback_data="pdf_merge")],
-        [InlineKeyboardButton("تقسيم PDF إلى ملفات صفحات", callback_data="pdf_split")],
+        [InlineKeyboardButton("تقسيم ملف PDF إلى صفحات منفصلة", callback_data="pdf_split")],
         [InlineKeyboardButton("ضغط PDF", callback_data="pdf_compress")],
         [InlineKeyboardButton("استخراج النص من PDF", callback_data="pdf_text")],
         [InlineKeyboardButton("رجوع", callback_data="home")],
@@ -154,6 +160,10 @@ def process_queue(op, paths, workdir):
 async def receive_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
     op = context.user_data.get("operation")
     if op != "text_doc":
+        if not op:
+            await update.message.reply_text("ابدأ بالضغط على /start ثم اختر الخدمة المناسبة.")
+        else:
+            await update.message.reply_text("الخدمة المحددة تتطلب إرسال ملف أو صورة، وليس نصاً. أرسل الملف المطلوب أو اختر خدمة أخرى من /start.")
         return
     context.user_data["pending_text"] = update.message.text
     # Supabase already displayed the format buttons immediately.
@@ -171,7 +181,7 @@ async def text_format(update: Update, context: ContextTypes.DEFAULT_TYPE):
             if q.data == "text_as_docx":
                 doc = Document()
                 for line in text.splitlines():
-                    p = doc.add_paragraph(line)
+                    p = add_document_paragraph(doc, line)
                     p.paragraph_format.space_after = 0
                 out = base / "المستند.docx"
                 doc.save(out)
@@ -223,6 +233,9 @@ async def receive_file(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not op:
         await update.message.reply_text("ابدأ أولاً بالضغط على /start ثم اختر الخدمة.")
         return
+    if op == "text_doc":
+        await update.message.reply_text("أرسل النص مباشرة في رسالة، ثم اختر Word أو PDF من الأزرار التي ستظهر لك.")
+        return
     doc = update.message.document
     photo = update.message.photo[-1] if update.message.photo else None
     media = doc or photo
@@ -250,9 +263,16 @@ async def receive_file(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     if op in ("images_pdf", "pdf_merge"):
-        data = await tg_file.download_as_bytearray()
         queue = context.user_data.setdefault("queued_files", [])
-        queue.append({"name": f"file_{len(queue)+1}{suffix}", "data": bytes(data)})
+        if len(queue) >= MAX_QUEUE_FILES:
+            await update.message.reply_text(f"وصلت إلى الحد الأقصى وهو {MAX_QUEUE_FILES} ملفات في الطلب الواحد. اضغط «إنهاء وتجهيز الملف».")
+            return
+        data = bytes(await tg_file.download_as_bytearray())
+        queued_size = sum(len(item.get("data", b"")) for item in queue)
+        if queued_size + len(data) > MAX_QUEUE_TOTAL_BYTES:
+            await update.message.reply_text(f"إجمالي حجم الملفات لا يمكن أن يتجاوز {MAX_FILE_MB} ميغابايت في الطلب الواحد.")
+            return
+        queue.append({"name": f"file_{len(queue)+1}{suffix}", "data": data})
         await update.message.reply_text(
             f"تم استلام الملف رقم {len(queue)}. أرسل ملفاً آخر أو اضغط إنهاء.",
             reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("إنهاء وتجهيز الملف", callback_data="finish_queue")]])
@@ -264,6 +284,8 @@ async def receive_file(update: Update, context: ContextTypes.DEFAULT_TYPE):
             base = Path(td)
             source = base / ("input" + suffix)
             await tg_file.download_to_drive(custom_path=str(source))
+            if source.stat().st_size > MAX_FILE_BYTES:
+                raise ValueError(f"حجم الملف أكبر من الحد ({MAX_FILE_MB} ميغابايت).")
             outputs = process_single(op, source, base, context)
             if isinstance(outputs, list):
                 for item in outputs:
@@ -289,7 +311,7 @@ def process_single(op, source, workdir, context):
             if not text.strip():
                 raise ValueError("لم أتمكن من قراءة نص واضح من الصورة.")
             for line in text.splitlines():
-                doc.add_paragraph(line)
+                add_document_paragraph(doc, line)
         doc.save(out)
         return out
 
@@ -380,8 +402,31 @@ def safe_error(exc):
     return "قد تكون الصيغة غير مدعومة أو الملف تالفاً. جرّب ملفاً آخر."
 
 
+def add_document_paragraph(document, text):
+    paragraph = document.add_paragraph()
+    has_arabic = any("\u0600" <= char <= "\u06ff" for char in text)
+    paragraph.alignment = WD_ALIGN_PARAGRAPH.RIGHT if has_arabic else WD_ALIGN_PARAGRAPH.LEFT
+    if has_arabic:
+        paragraph_properties = paragraph._p.get_or_add_pPr()
+        paragraph_properties.append(OxmlElement("w:bidi"))
+    run = paragraph.add_run(text)
+    run.font.name = "Arial"
+    run_properties = run._element.get_or_add_rPr()
+    fonts = run_properties.rFonts
+    if fonts is None:
+        fonts = OxmlElement("w:rFonts")
+        run_properties.insert(0, fonts)
+    for font_attr in ("ascii", "hAnsi", "cs", "eastAsia"):
+        fonts.set(qn(f"w:{font_attr}"), "Arial")
+    if has_arabic:
+        run_properties.append(OxmlElement("w:rtl"))
+    return paragraph
+
+
 async def send_output(message, path):
     path = Path(path)
+    if path.stat().st_size > MAX_OUTPUT_BYTES:
+        raise ValueError("حجم الملف الناتج أكبر من الحد الذي يمكن إرساله عبر تيليجرام. جرّب ملفاً أصغر.")
     with path.open("rb") as f:
         await message.reply_document(document=f, filename=path.name)
 
