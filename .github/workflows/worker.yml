@@ -24,21 +24,29 @@ jobs:
       WORKER_STALE_MINUTES: "20"
     steps:
       - name: Check required secrets
+        id: secrets
         shell: bash
         run: |
-          test -n "$BOT_TOKEN" || (echo "Missing BOT_TOKEN secret" && exit 1)
-          test -n "$SUPABASE_SERVICE_ROLE_KEY" || (echo "Missing SUPABASE_SERVICE_ROLE_KEY secret" && exit 1)
+          if [ -z "$BOT_TOKEN" ] || [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Add BOT_TOKEN and SUPABASE_SERVICE_ROLE_KEY in repository Actions secrets to enable processing."
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Check out repository
+        if: steps.secrets.outputs.ready == 'true'
         uses: actions/checkout@v4
 
       - name: Set up Python
+        if: steps.secrets.outputs.ready == 'true'
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
           cache: "pip"
 
       - name: Install system conversion tools
+        if: steps.secrets.outputs.ready == 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
@@ -46,7 +54,9 @@ jobs:
             libreoffice-writer fonts-noto-core fonts-noto-extra
 
       - name: Install Python dependencies
+        if: steps.secrets.outputs.ready == 'true'
         run: pip install -r requirements.txt
 
       - name: Process pending Telegram updates
+        if: steps.secrets.outputs.ready == 'true'
         run: python worker.py
