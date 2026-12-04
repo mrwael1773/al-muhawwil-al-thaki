@@ -75,22 +75,24 @@ async def choose(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     # Supabase edits the visible menu immediately. The worker only updates
     # the user's saved selection so file processing remains on GitHub.
-    if key == "home":
+    if key in ("home", "help", "image_word", "pdf_tools"):
         context.user_data.clear()
         return
-    if key in ("help", "image_word", "pdf_tools"):
-        return
     if key == "image_convert":
+        context.user_data.clear()
         context.user_data["operation"] = key
         return
     if key in ("img_ocr", "img_embed", "text_doc"):
+        context.user_data.clear()
         context.user_data["operation"] = key
         return
     if key in ("images_pdf", "pdf_merge"):
+        context.user_data.clear()
         context.user_data["operation"] = key
         context.user_data["queued_files"] = []
         return
     if key in ("pdf_word", "word_pdf", "pdf_images", "pdf_split", "pdf_compress", "pdf_text"):
+        context.user_data.clear()
         context.user_data["operation"] = key
         return
 
