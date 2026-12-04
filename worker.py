@@ -234,43 +234,51 @@ async def run_worker():
         await app.start()
 
         await database.recover_stale()
-        rows = await database.pending()
-        log.info("Pending updates: %s", len(rows))
+        processed_count = 0
+        max_updates_per_run = 200
+        while processed_count < max_updates_per_run:
+            rows = await database.pending()
+            if not rows:
+                break
+            log.info("Pending updates in batch: %s", len(rows))
 
-        for row in rows:
-            update_id = int(row["update_id"])
-            claimed = await database.claim(update_id)
-            if not claimed:
-                continue
-            try:
-                update = Update.de_json(claimed["payload"], app.bot)
-                if update is None:
-                    raise ValueError("Invalid Telegram update payload.")
-                app.bot_data.setdefault("worker_errors", {}).pop(update_id, None)
-                await app.process_update(update)
-                await app.update_persistence()
-                error = app.bot_data.setdefault("worker_errors", {}).pop(update_id, None)
-                if error:
-                    raise RuntimeError(error)
-                await database.complete(update_id)
-            except Exception as exc:
-                log.exception("Update %s failed", update_id)
-                previous_attempts = int(claimed.get("attempts") or 0)
-                next_attempt = previous_attempts + 1
-                error_text = f"{type(exc).__name__}: {exc}"
-                if next_attempt >= 3:
-                    payload = claimed.get("payload") or {}
-                    message = payload.get("message") or {}
-                    callback_message = (payload.get("callback_query") or {}).get("message") or {}
-                    chat_id = (message.get("chat") or {}).get("id") or (callback_message.get("chat") or {}).get("id")
-                    if chat_id:
-                        try:
-                            await app.bot.send_message(chat_id=chat_id, text="تعذر إكمال طلبك بعد عدة محاولات. لم يكتمل التحويل؛ حاول إرسال الملف مرة أخرى بعد قليل.")
-                        except Exception:
-                            log.exception("Could not send final failure notice for update %s", update_id)
-                    await database.fail(update_id, next_attempt, error_text)
-                else:
-                    await database.retry(update_id, previous_attempts, error_text)
+            for row in rows:
+                if processed_count >= max_updates_per_run:
+                    break
+                processed_count += 1
+                update_id = int(row["update_id"])
+                claimed = await database.claim(update_id)
+                if not claimed:
+                    continue
+                try:
+                    update = Update.de_json(claimed["payload"], app.bot)
+                    if update is None:
+                        raise ValueError("Invalid Telegram update payload.")
+                    app.bot_data.setdefault("worker_errors", {}).pop(update_id, None)
+                    await app.process_update(update)
+                    await app.update_persistence()
+                    error = app.bot_data.setdefault("worker_errors", {}).pop(update_id, None)
+                    if error:
+                        raise RuntimeError(error)
+                    await database.complete(update_id)
+                except Exception as exc:
+                    log.exception("Update %s failed", update_id)
+                    previous_attempts = int(claimed.get("attempts") or 0)
+                    next_attempt = previous_attempts + 1
+                    error_text = f"{type(exc).__name__}: {exc}"
+                    if next_attempt >= 3:
+                        payload = claimed.get("payload") or {}
+                        message = payload.get("message") or {}
+                        callback_message = (payload.get("callback_query") or {}).get("message") or {}
+                        chat_id = (message.get("chat") or {}).get("id") or (callback_message.get("chat") or {}).get("id")
+                        if chat_id:
+                            try:
+                                await app.bot.send_message(chat_id=chat_id, text="تعذر إكمال طلبك بعد عدة محاولات. لم يكتمل التحويل؛ حاول إرسال الملف مرة أخرى بعد قليل.")
+                            except Exception:
+                                log.exception("Could not send final failure notice for update %s", update_id)
+                        await database.fail(update_id, next_attempt, error_text)
+                    else:
+                        await database.retry(update_id, previous_attempts, error_text)
 
         try:
             count = await database.monthly_update_count()
