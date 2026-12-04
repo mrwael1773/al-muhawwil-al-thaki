@@ -15,4 +15,4 @@ jobs:
         with:
           python-version: "3.11"
       - name: Check Python syntax
-        run: python -m compileall -q bot.py
+        run: python -m compileall -q bot.py worker.py
