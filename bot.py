@@ -142,6 +142,8 @@ def process_queue(op, paths, workdir):
         total_pages = 0
         for p in paths:
             reader = PdfReader(str(p))
+            if len(reader.pages) == 0:
+                raise ValueError("أحد ملفات PDF لا يحتوي على صفحات.")
             total_pages += len(reader.pages)
             if total_pages > MAX_PDF_PAGES:
                 raise ValueError(f"لا يمكن أن يتجاوز الملف المدمج {MAX_PDF_PAGES} صفحة إجمالاً.")
@@ -332,7 +334,11 @@ def process_single(op, source, workdir, context):
 
     if op == "pdf_images":
         pdf = fitz.open(source)
+        if pdf.page_count == 0:
+            pdf.close()
+            raise ValueError("ملف PDF لا يحتوي على صفحات.")
         if pdf.page_count > MAX_PDF_PAGES:
+            pdf.close()
             raise ValueError("عدد صفحات PDF يتجاوز الحد المسموح.")
         outputs = []
         for i, page in enumerate(pdf):
@@ -391,6 +397,8 @@ def process_single(op, source, workdir, context):
 
 
 def check_pages(reader):
+    if len(reader.pages) == 0:
+        raise ValueError("ملف PDF لا يحتوي على صفحات.")
     if len(reader.pages) > MAX_PDF_PAGES:
         raise ValueError(f"الحد الأقصى هو {MAX_PDF_PAGES} صفحة.")
 
