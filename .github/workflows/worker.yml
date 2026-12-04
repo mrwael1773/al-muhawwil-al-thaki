@@ -18,7 +18,7 @@ jobs:
     timeout-minutes: 12
     env:
       BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
-      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_URL: https://wwwemnlyhwvpeltthcqn.supabase.co
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
       WORKER_BATCH_SIZE: "10"
       WORKER_STALE_MINUTES: "20"
@@ -27,7 +27,6 @@ jobs:
         shell: bash
         run: |
           test -n "$BOT_TOKEN" || (echo "Missing BOT_TOKEN secret" && exit 1)
-          test -n "$SUPABASE_URL" || (echo "Missing SUPABASE_URL secret" && exit 1)
           test -n "$SUPABASE_SERVICE_ROLE_KEY" || (echo "Missing SUPABASE_SERVICE_ROLE_KEY secret" && exit 1)
 
       - name: Check out repository
