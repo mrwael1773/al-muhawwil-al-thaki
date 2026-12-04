@@ -148,7 +148,7 @@ async def choose(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await q.edit_message_text("هذا الخيار غير متاح حالياً.", reply_markup=main_keyboard())
         return
 
-    await q.edit_message_text(prompt + "\\n\\n" + PROCESSING_NOTICE, reply_markup=InlineKeyboardMarkup([
+    await q.edit_message_text(prompt + "\n\n" + PROCESSING_NOTICE, reply_markup=InlineKeyboardMarkup([
         [InlineKeyboardButton("إنهاء / رجوع للقائمة", callback_data="home")]
     ]))
 
