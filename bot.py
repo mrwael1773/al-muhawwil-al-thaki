@@ -156,14 +156,7 @@ async def receive_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if op != "text_doc":
         return
     context.user_data["pending_text"] = update.message.text
-    await update.message.reply_text(
-        "اختر صيغة المستند:",
-        reply_markup=InlineKeyboardMarkup([
-            [InlineKeyboardButton("Word", callback_data="text_as_docx"),
-             InlineKeyboardButton("PDF", callback_data="text_as_pdf")],
-            [InlineKeyboardButton("إلغاء", callback_data="home")],
-        ])
-    )
+    # Supabase already displayed the format buttons immediately.
 
 
 async def text_format(update: Update, context: ContextTypes.DEFAULT_TYPE):
