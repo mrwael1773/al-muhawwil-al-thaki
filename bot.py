@@ -1,4 +1,3 @@
-import asyncio
 import logging
 import os
 import tempfile
@@ -36,7 +35,6 @@ MAX_FILE_BYTES = MAX_FILE_MB * 1024 * 1024
 MAX_QUEUE_FILES = 10
 MAX_QUEUE_TOTAL_BYTES = MAX_FILE_BYTES
 MAX_OUTPUT_BYTES = 45 * 1024 * 1024
-PROCESSING_NOTICE = "⏳ تنبيه: قد يستغرق وصول نتيجة كل طلب نحو 5 دقائق أو أكثر؛ المدة غير ثابتة وتعتمد على ضغط التشغيل وحجم الملف."
 
 logging.basicConfig(
     format="%(asctime)s %(levelname)s %(name)s: %(message)s",
@@ -58,24 +56,6 @@ def main_keyboard():
         [InlineKeyboardButton("ℹ️ المساعدة", callback_data="help")],
     ]
     return InlineKeyboardMarkup(rows)
-
-
-def image_word_keyboard():
-    return InlineKeyboardMarkup([
-        [InlineKeyboardButton("استخراج النص (OCR)", callback_data="img_ocr")],
-        [InlineKeyboardButton("إدراج الصورة كما هي", callback_data="img_embed")],
-        [InlineKeyboardButton("رجوع", callback_data="home")],
-    ])
-
-
-def pdf_tools_keyboard():
-    return InlineKeyboardMarkup([
-        [InlineKeyboardButton("دمج ملفات PDF", callback_data="pdf_merge")],
-        [InlineKeyboardButton("تقسيم ملف PDF إلى صفحات منفصلة", callback_data="pdf_split")],
-        [InlineKeyboardButton("ضغط PDF", callback_data="pdf_compress")],
-        [InlineKeyboardButton("استخراج النص من PDF", callback_data="pdf_text")],
-        [InlineKeyboardButton("رجوع", callback_data="home")],
-    ])
 
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -448,11 +428,6 @@ async def image_format_choice(update: Update, context: ContextTypes.DEFAULT_TYPE
     context.user_data["target_format"] = q.data.replace("fmt_", "").upper()
 
 
-async def after_file_prompt(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    # Reserved for future conversational flows.
-    return
-
-
 def build_application(persistence=None):
     if not TOKEN or TOKEN == "ضع_رمز_البوت_هنا":
         raise SystemExit("يرجى ضبط BOT_TOKEN في متغيرات البيئة قبل التشغيل.")
@@ -471,11 +446,5 @@ def build_application(persistence=None):
     return app
 
 
-def main():
-    app = build_application()
-    log.info("البوت يعمل بنظام Polling المحلي")
-    app.run_polling(allowed_updates=Update.ALL_TYPES)
-
-
 if __name__ == "__main__":
-    main()
+    raise SystemExit("bot.py ملف لمعالجات البوت فقط. لتشغيل دفعة المعالجة استخدم: python worker.py")
