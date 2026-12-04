@@ -136,6 +136,7 @@ class SupabaseREST:
             params={"update_id": f"eq.{update_id}"},
             json={
                 "status": "completed",
+                "payload": {},
                 "processed_at": datetime.now(timezone.utc).isoformat(),
                 "claimed_at": None,
                 "claimed_by": None,
@@ -160,7 +161,7 @@ class SupabaseREST:
         await self.request(
             "PATCH", "/telegram_updates",
             params={"update_id": f"eq.{update_id}"},
-            json={"status": "failed", "attempts": attempts, "processed_at": datetime.now(timezone.utc).isoformat(), "claimed_at": None, "claimed_by": None, "last_error": error[:1000]},
+            json={"status": "failed", "payload": {}, "attempts": attempts, "processed_at": datetime.now(timezone.utc).isoformat(), "claimed_at": None, "claimed_by": None, "last_error": error[:1000]},
         )
 
     async def monthly_update_count(self):
