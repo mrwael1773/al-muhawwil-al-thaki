@@ -10,6 +10,7 @@ on:
       - 'bot.py'
       - 'requirements.txt'
   schedule:
+    # GitHub scheduled runs can be delayed; push and manual runs provide immediate recovery.
     - cron: "*/5 * * * *"
   workflow_dispatch:
 
