@@ -102,6 +102,7 @@ async def finish_queue(update: Update, context: ContextTypes.DEFAULT_TYPE):
     op = context.user_data.get("operation")
     files = context.user_data.get("queued_files", [])
     if not files:
+        context.user_data.clear()
         await q.edit_message_text("لم يصلني أي ملف. اختر الخدمة من جديد.", reply_markup=main_keyboard())
         return
     try:
