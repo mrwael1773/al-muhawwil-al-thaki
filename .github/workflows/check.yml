@@ -14,5 +14,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+      - name: Install system fonts
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends fonts-dejavu-core
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
       - name: Check Python syntax
-        run: python -m compileall -q bot.py worker.py
+        run: python -m compileall -q bot.py worker.py tests
+      - name: Run regression tests
+        run: python -m unittest discover -s tests -v
