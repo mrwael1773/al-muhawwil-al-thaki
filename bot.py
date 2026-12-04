@@ -30,6 +30,7 @@ TOKEN = os.getenv("BOT_TOKEN", "").strip()
 MAX_FILE_MB = int(os.getenv("MAX_FILE_MB", "20"))
 MAX_PDF_PAGES = int(os.getenv("MAX_PDF_PAGES", "30"))
 MAX_FILE_BYTES = MAX_FILE_MB * 1024 * 1024
+PROCESSING_NOTICE = "⏳ تنبيه: قد يستغرق وصول نتيجة كل طلب نحو 5 دقائق أو أكثر؛ المدة غير ثابتة وتعتمد على ضغط التشغيل وحجم الملف."
 
 logging.basicConfig(
     format="%(asctime)s %(levelname)s %(name)s: %(message)s",
@@ -74,7 +75,7 @@ def pdf_tools_keyboard():
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data.clear()
     await update.message.reply_text(
-        "مرحباً بك في المحوّل الذكي 📁\nاختر الخدمة التي تريدها من القائمة:",
+        "مرحباً بك في المحوّل الذكي 📁\nاختر الخدمة التي تريدها من القائمة:\n\n" + PROCESSING_NOTICE,
         reply_markup=main_keyboard(),
     )
 
@@ -83,7 +84,8 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(
         f"أرسل الملف بعد اختيار الخدمة. الحد الأقصى للملف {MAX_FILE_MB} ميغابايت، "
         f"وحد PDF الافتراضي {MAX_PDF_PAGES} صفحة.\n"
-        "نحذف الملفات المؤقتة بعد المعالجة ولا نحتفظ بنسخ من ملفاتك."
+        + PROCESSING_NOTICE + "\n"
+        + "نحذف الملفات المؤقتة بعد المعالجة ولا نحتفظ بنسخ من ملفاتك."
     )
 
 
@@ -97,8 +99,9 @@ async def choose(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     if key == "help":
         await q.edit_message_text(
-            f"الحد الأقصى للملف {MAX_FILE_MB} ميغابايت، وPDF حتى {MAX_PDF_PAGES} صفحة. "
-            "تُحذف الملفات المؤقتة بعد المعالجة.",
+            f"الحد الأقصى للملف {MAX_FILE_MB} ميغابايت، وPDF حتى {MAX_PDF_PAGES} صفحة.\n"
+            + PROCESSING_NOTICE + "\n"
+            + "تُحذف الملفات المؤقتة بعد المعالجة.",
             reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("رجوع", callback_data="home")]])
         )
         return
@@ -145,7 +148,7 @@ async def choose(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await q.edit_message_text("هذا الخيار غير متاح حالياً.", reply_markup=main_keyboard())
         return
 
-    await q.edit_message_text(prompt, reply_markup=InlineKeyboardMarkup([
+    await q.edit_message_text(prompt + "\\n\\n" + PROCESSING_NOTICE, reply_markup=InlineKeyboardMarkup([
         [InlineKeyboardButton("إنهاء / رجوع للقائمة", callback_data="home")]
     ]))
 
