@@ -74,24 +74,17 @@ def pdf_tools_keyboard():
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data.clear()
-    await update.message.reply_text(
-        "مرحباً بك في المحوّل الذكي 📁\nاختر الخدمة التي تريدها من القائمة:\n\n" + PROCESSING_NOTICE,
-        reply_markup=main_keyboard(),
-    )
+    # The webhook sends /start immediately; this handler only resets saved state.
+    return
 
 
 async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text(
-        f"أرسل الملف بعد اختيار الخدمة. الحد الأقصى للملف {MAX_FILE_MB} ميغابايت، "
-        f"وحد PDF الافتراضي {MAX_PDF_PAGES} صفحة.\n"
-        + PROCESSING_NOTICE + "\n"
-        + "نحذف الملفات المؤقتة بعد المعالجة ولا نحتفظ بنسخ من ملفاتك."
-    )
+    # The webhook answers /help immediately to avoid a delayed duplicate.
+    return
 
 
 async def choose(update: Update, context: ContextTypes.DEFAULT_TYPE):
     q = update.callback_query
-    await q.answer()
     key = q.data
     if key == "home":
         context.user_data.clear()
@@ -155,7 +148,6 @@ async def choose(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 async def finish_queue(update: Update, context: ContextTypes.DEFAULT_TYPE):
     q = update.callback_query
-    await q.answer()
     op = context.user_data.get("operation")
     files = context.user_data.get("queued_files", [])
     if not files:
@@ -213,7 +205,6 @@ async def receive_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 async def text_format(update: Update, context: ContextTypes.DEFAULT_TYPE):
     q = update.callback_query
-    await q.answer()
     text = context.user_data.get("pending_text", "")
     if not text:
         await q.edit_message_text("أرسل النص أولاً.", reply_markup=main_keyboard())
@@ -435,7 +426,6 @@ async def send_output(message, path):
 
 async def image_format_choice(update: Update, context: ContextTypes.DEFAULT_TYPE):
     q = update.callback_query
-    await q.answer()
     context.user_data["target_format"] = q.data.replace("fmt_", "").upper()
     await q.edit_message_text("تم اختيار الصيغة. أرسل الصورة الآن.")
 
