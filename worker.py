@@ -97,7 +97,7 @@ class SupabaseREST:
         )
 
     async def cleanup_old_updates(self):
-        cutoff = (datetime.now(timezone.utc) - timedelta(days=30)).isoformat()
+        cutoff = (datetime.now(timezone.utc) - timedelta(days=45)).isoformat()
         await self.request(
             "DELETE", "/telegram_updates",
             params={
@@ -160,7 +160,7 @@ class SupabaseREST:
         await self.request(
             "PATCH", "/telegram_updates",
             params={"update_id": f"eq.{update_id}"},
-            json={"status": "failed", "attempts": attempts, "claimed_at": None, "claimed_by": None, "last_error": error[:1000]},
+            json={"status": "failed", "attempts": attempts, "processed_at": datetime.now(timezone.utc).isoformat(), "claimed_at": None, "claimed_by": None, "last_error": error[:1000]},
         )
 
     async def monthly_update_count(self):
