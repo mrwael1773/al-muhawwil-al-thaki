@@ -1,6 +1,14 @@
 name: Telegram bot worker
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/worker.yml'
+      - 'worker.py'
+      - 'bot.py'
+      - 'requirements.txt'
   schedule:
     - cron: "2-59/5 * * * *"
   workflow_dispatch:
