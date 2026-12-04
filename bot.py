@@ -257,7 +257,10 @@ async def receive_file(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     tg_file = await media.get_file()
-    suffix = Path(doc.file_name).suffix.lower() if doc and doc.file_name else ".jpg"
+    suffix = Path(doc.file_name).suffix.lower() if doc and doc.file_name else (".jpg" if photo else "")
+    if doc and not suffix:
+        await update.message.reply_text("لم أتمكن من تحديد صيغة الملف. أعد إرساله باسم يتضمن امتداده، مثل .pdf أو .docx.")
+        return
     allowed = {
         "img_ocr": {".png", ".jpg", ".jpeg", ".webp"},
         "img_embed": {".png", ".jpg", ".jpeg", ".webp"},
