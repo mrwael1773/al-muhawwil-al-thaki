@@ -54,6 +54,13 @@ jobs:
           python-version: "3.11"
           cache: "pip"
 
+      - name: Cache downloaded system packages
+        if: steps.secrets.outputs.ready == 'true'
+        uses: actions/cache@v4
+        with:
+          path: /var/cache/apt/archives
+          key: ${{ runner.os }}-apt-conversion-tools-v1
+
       - name: Install system conversion tools
         if: steps.secrets.outputs.ready == 'true'
         run: |
