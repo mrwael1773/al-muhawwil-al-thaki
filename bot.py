@@ -188,26 +188,32 @@ async def text_format(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 def create_arabic_pdf(text, output):
-    font_path = "/usr/share/fonts/truetype/noto/NotoNaskhArabic-Regular.ttf"
-    if Path(font_path).exists():
-        pdfmetrics.registerFont(TTFont("NotoArabic", font_path))
-        font_name = "NotoArabic"
-    else:
-        font_name = "Helvetica"
+    # DejaVu Sans contains both Arabic and Latin glyphs, avoiding missing
+    # English words in mixed Arabic/English documents.
+    font_path = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+    if not Path(font_path).exists():
+        raise RuntimeError("تعذر العثور على الخط الداعم للعربية والإنجليزية.")
+    font_name = "WaelUnicode"
+    if font_name not in pdfmetrics.getRegisteredFontNames():
+        pdfmetrics.registerFont(TTFont(font_name, font_path))
+
     styles = getSampleStyleSheet()
     style = ParagraphStyle(
-        "Arabic", parent=styles["Normal"], fontName=font_name,
+        "ArabicEnglish", parent=styles["Normal"], fontName=font_name,
         fontSize=12, leading=20, alignment=TA_RIGHT,
     )
     story = []
     for line in text.splitlines():
         shaped = line
-        try:
-            import arabic_reshaper
-            from bidi.algorithm import get_display
-            shaped = get_display(arabic_reshaper.reshape(line))
-        except Exception:
-            pass
+        # Apply Arabic shaping and bidirectional ordering only when Arabic
+        # characters are present; keep English-only lines in their natural order.
+        if any("\u0600" <= char <= "\u06ff" for char in line):
+            try:
+                import arabic_reshaper
+                from bidi.algorithm import get_display
+                shaped = get_display(arabic_reshaper.reshape(line))
+            except Exception:
+                pass
         story.extend([Paragraph(escape(shaped) or " ", style), Spacer(1, 5)])
     SimpleDocTemplate(str(output), pagesize=A4, rightMargin=45, leftMargin=45).build(story)
 
