@@ -341,11 +341,16 @@ def process_single(op, source, workdir, context):
 
     if op == "image_convert":
         fmt = context.user_data.get("target_format", "PNG")
+        if fmt not in ("PNG", "JPG", "WEBP"):
+            raise ValueError("صيغة الصورة المطلوبة غير مدعومة.")
         out = workdir / f"الصورة.{fmt.lower()}"
-        image = Image.open(source)
-        if fmt == "JPG":
-            image = image.convert("RGB")
-        image.save(out, format=fmt)
+        save_format = "JPEG" if fmt == "JPG" else fmt
+        with Image.open(source) as opened_image:
+            image = opened_image.convert("RGB") if fmt == "JPG" else opened_image.copy()
+            try:
+                image.save(out, format=save_format)
+            finally:
+                image.close()
         return out
 
     if op in ("pdf_split", "pdf_compress", "pdf_text"):
