@@ -151,10 +151,7 @@ def process_queue(op, paths, workdir):
 async def receive_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
     op = context.user_data.get("operation")
     if op != "text_doc":
-        if not op:
-            await update.message.reply_text("ابدأ بالضغط على /start ثم اختر الخدمة المناسبة.")
-        else:
-            await update.message.reply_text("الخدمة المحددة تتطلب إرسال ملف أو صورة، وليس نصاً. أرسل الملف المطلوب أو اختر خدمة أخرى من /start.")
+        # The webhook already sends the immediate, state-aware guidance.
         return
     context.user_data["pending_text"] = update.message.text
     # Supabase already displayed the format buttons immediately.
@@ -221,11 +218,8 @@ def create_arabic_pdf(text, output):
 
 async def receive_file(update: Update, context: ContextTypes.DEFAULT_TYPE):
     op = context.user_data.get("operation")
-    if not op:
-        await update.message.reply_text("ابدأ أولاً بالضغط على /start ثم اختر الخدمة.")
-        return
-    if op == "text_doc":
-        await update.message.reply_text("أرسل النص مباشرة في رسالة، ثم اختر Word أو PDF من الأزرار التي ستظهر لك.")
+    if not op or op == "text_doc":
+        # The webhook already tells the user what input is required.
         return
     doc = update.message.document
     photo = update.message.photo[-1] if update.message.photo else None
@@ -267,10 +261,7 @@ async def receive_file(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await update.message.reply_text(f"إجمالي حجم الملفات لا يمكن أن يتجاوز {MAX_FILE_MB} ميغابايت في الطلب الواحد.")
             return
         queue.append({"name": f"file_{len(queue)+1}{suffix}", "data": data})
-        await update.message.reply_text(
-            f"تم استلام الملف رقم {len(queue)}. أرسل ملفاً آخر أو اضغط إنهاء.",
-            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("إنهاء وتجهيز الملف", callback_data="finish_queue")]])
-        )
+        # The webhook acknowledges each queued file immediately.
         return
 
     try:
