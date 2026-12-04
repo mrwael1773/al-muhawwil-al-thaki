@@ -96,6 +96,16 @@ class SupabaseREST:
             params={"updated_at": f"lt.{cutoff}", "user_id": "neq.0"},
         )
 
+    async def cleanup_old_updates(self):
+        cutoff = (datetime.now(timezone.utc) - timedelta(days=30)).isoformat()
+        await self.request(
+            "DELETE", "/telegram_updates",
+            params={
+                "status": "in.(completed,failed)",
+                "processed_at": f"lt.{cutoff}",
+            },
+        )
+
     async def pending(self):
         return await self.request(
             "GET", "/telegram_updates",
@@ -203,6 +213,7 @@ async def run_worker():
     app = None
     try:
         await database.cleanup_expired_user_state()
+        await database.cleanup_old_updates()
         app = build_application(SupabasePersistence(database))
         app.add_error_handler(capture_error)
         await app.initialize()
