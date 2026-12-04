@@ -170,6 +170,7 @@ async def run_worker():
     database = SupabaseREST()
     app = None
     try:
+        await database.cleanup_expired_user_state()
         app = build_application(SupabasePersistence(database))
         app.add_error_handler(capture_error)
         await app.initialize()
