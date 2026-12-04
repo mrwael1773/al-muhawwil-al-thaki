@@ -8,7 +8,7 @@ from pathlib import Path
 from docx import Document
 from pypdf import PdfReader, PdfWriter
 
-from bot import add_document_paragraph, create_arabic_pdf, process_queue, process_single
+from bot import add_document_paragraph, check_pages, create_arabic_pdf, process_queue, process_single
 from worker import pack, unpack
 
 
@@ -17,7 +17,7 @@ class ConverterTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp_dir:
             output = Path(temp_dir) / "mixed.pdf"
             create_arabic_pdf(
-                "Hello Wael\nمرحباً بك\nThis is an English test.",
+                "Hello Wael\nمرحباً بك\nThis is an English test.\nمرحباً Hello Wael، هذا اختبار English 123",
                 output,
             )
             reader = PdfReader(str(output))
@@ -25,6 +25,7 @@ class ConverterTests(unittest.TestCase):
             extracted = "\n".join(page.extract_text() or "" for page in reader.pages)
             self.assertIn("Hello Wael", extracted)
             self.assertIn("This is an English test.", extracted)
+            self.assertIn("English", extracted)
 
     def test_word_paragraph_marks_arabic_as_right_to_left(self):
         document = Document()
@@ -33,6 +34,14 @@ class ConverterTests(unittest.TestCase):
         self.assertIn("<w:bidi", xml)
         self.assertIn("<w:rtl", xml)
         self.assertEqual(paragraph.text, "مرحباً Wael")
+
+    def test_empty_pdf_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "empty.pdf"
+            with path.open("wb") as file:
+                PdfWriter().write(file)
+            with self.assertRaisesRegex(ValueError, "لا يحتوي على صفحات"):
+                check_pages(PdfReader(str(path)))
 
     def test_pdf_merge_enforces_total_page_limit(self):
         with tempfile.TemporaryDirectory() as temp_dir:
