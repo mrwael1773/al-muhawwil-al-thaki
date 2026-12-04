@@ -86,64 +86,27 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def choose(update: Update, context: ContextTypes.DEFAULT_TYPE):
     q = update.callback_query
     key = q.data
+
+    # Supabase edits the visible menu immediately. The worker only updates
+    # the user's saved selection so file processing remains on GitHub.
     if key == "home":
         context.user_data.clear()
-        await q.edit_message_text("اختر الخدمة:", reply_markup=main_keyboard())
         return
-    if key == "help":
-        await q.edit_message_text(
-            f"الحد الأقصى للملف {MAX_FILE_MB} ميغابايت، وPDF حتى {MAX_PDF_PAGES} صفحة.\n"
-            + PROCESSING_NOTICE + "\n"
-            + "تُحذف الملفات المؤقتة بعد المعالجة.",
-            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("رجوع", callback_data="home")]])
-        )
+    if key in ("help", "image_word", "pdf_tools"):
         return
-    if key == "image_word":
-        await q.edit_message_text("اختر طريقة تحويل الصورة إلى Word:", reply_markup=image_word_keyboard())
-        return
-    if key == "pdf_tools":
-        await q.edit_message_text("اختر أداة PDF:", reply_markup=pdf_tools_keyboard())
-        return
-
-    if key in ("img_ocr", "img_embed"):
+    if key == "image_convert":
         context.user_data["operation"] = key
-        prompt = "أرسل صورة واضحة لاستخراج النص منها ووضعه في مستند Word." if key == "img_ocr" else "أرسل الصورة لإدراجها كما هي داخل مستند Word."
-    elif key == "text_doc":
+        return
+    if key in ("img_ocr", "img_embed", "text_doc"):
         context.user_data["operation"] = key
-        prompt = "أرسل النص الذي تريد تحويله، ثم اختر Word أو PDF من الأزرار."
-    elif key in ("images_pdf", "pdf_merge"):
+        return
+    if key in ("images_pdf", "pdf_merge"):
         context.user_data["operation"] = key
         context.user_data["queued_files"] = []
-        prompt = "أرسل الملفات بالترتيب، ثم اضغط «إنهاء» بعد إرسالها."
-    elif key == "image_convert":
-        context.user_data["operation"] = key
-        await q.edit_message_text(
-            "اختر الصيغة التي تريد تحويل الصورة إليها:",
-            reply_markup=InlineKeyboardMarkup([
-                [InlineKeyboardButton("PNG", callback_data="fmt_png"),
-                 InlineKeyboardButton("JPG", callback_data="fmt_jpg"),
-                 InlineKeyboardButton("WEBP", callback_data="fmt_webp")],
-                [InlineKeyboardButton("رجوع", callback_data="home")],
-            ])
-        )
         return
-    elif key in ("pdf_word", "word_pdf", "pdf_images", "pdf_split", "pdf_compress", "pdf_text"):
+    if key in ("pdf_word", "word_pdf", "pdf_images", "pdf_split", "pdf_compress", "pdf_text"):
         context.user_data["operation"] = key
-        prompt = {
-            "pdf_word": "أرسل ملف PDF لتحويله إلى Word.",
-            "word_pdf": "أرسل ملف Word بصيغة DOCX لتحويله إلى PDF.",
-            "pdf_images": "أرسل ملف PDF لتحويل صفحاته إلى صور.",
-            "pdf_split": "أرسل ملف PDF لتقسيمه إلى ملفات منفصلة لكل صفحة.",
-            "pdf_compress": "أرسل ملف PDF لضغطه.",
-            "pdf_text": "أرسل ملف PDF لاستخراج النص منه.",
-        }[key]
-    else:
-        await q.edit_message_text("هذا الخيار غير متاح حالياً.", reply_markup=main_keyboard())
         return
-
-    await q.edit_message_text(prompt + "\n\n" + PROCESSING_NOTICE, reply_markup=InlineKeyboardMarkup([
-        [InlineKeyboardButton("إنهاء / رجوع للقائمة", callback_data="home")]
-    ]))
 
 
 async def finish_queue(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -427,7 +390,6 @@ async def send_output(message, path):
 async def image_format_choice(update: Update, context: ContextTypes.DEFAULT_TYPE):
     q = update.callback_query
     context.user_data["target_format"] = q.data.replace("fmt_", "").upper()
-    await q.edit_message_text("تم اختيار الصيغة. أرسل الصورة الآن.")
 
 
 async def after_file_prompt(update: Update, context: ContextTypes.DEFAULT_TYPE):
