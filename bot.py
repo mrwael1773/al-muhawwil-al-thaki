@@ -140,15 +140,24 @@ async def finish_queue(update: Update, context: ContextTypes.DEFAULT_TYPE):
 def process_queue(op, paths, workdir):
     out = workdir / "النتيجة.pdf"
     if op == "images_pdf":
-        imgs = [Image.open(p).convert("RGB") for p in paths]
+        if not paths or len(paths) > MAX_QUEUE_FILES:
+            raise ValueError(f"يمكنك دمج ما يصل إلى {MAX_QUEUE_FILES} صور في العملية الواحدة.")
+        imgs = []
+        for path in paths:
+            with Image.open(path) as image:
+                imgs.append(image.convert("RGB"))
         imgs[0].save(out, save_all=True, append_images=imgs[1:])
+        for image in imgs:
+            image.close()
         return out
     if op == "pdf_merge":
         writer = PdfWriter()
+        total_pages = 0
         for p in paths:
             reader = PdfReader(str(p))
-            if len(reader.pages) > MAX_PDF_PAGES:
-                raise ValueError("أحد ملفات PDF يتجاوز الحد المسموح للصفحات.")
+            total_pages += len(reader.pages)
+            if total_pages > MAX_PDF_PAGES:
+                raise ValueError(f"لا يمكن أن يتجاوز الملف المدمج {MAX_PDF_PAGES} صفحة إجمالاً.")
             for page in reader.pages:
                 writer.add_page(page)
         with out.open("wb") as f:
