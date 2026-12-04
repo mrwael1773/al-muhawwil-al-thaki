@@ -10,7 +10,7 @@ on:
       - 'bot.py'
       - 'requirements.txt'
   schedule:
-    - cron: "2-59/5 * * * *"
+    - cron: "*/5 * * * *"
   workflow_dispatch:
 
 concurrency:
