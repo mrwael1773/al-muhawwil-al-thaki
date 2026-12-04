@@ -1,6 +1,7 @@
 import logging
 import os
 import tempfile
+import warnings
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -35,6 +36,9 @@ MAX_FILE_BYTES = MAX_FILE_MB * 1024 * 1024
 MAX_QUEUE_FILES = 10
 MAX_QUEUE_TOTAL_BYTES = MAX_FILE_BYTES
 MAX_OUTPUT_BYTES = 45 * 1024 * 1024
+MAX_IMAGE_PIXELS = 25_000_000
+Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
+warnings.simplefilter("error", Image.DecompressionBombWarning)
 
 logging.basicConfig(
     format="%(asctime)s %(levelname)s %(name)s: %(message)s",
@@ -332,6 +336,10 @@ def process_single(op, source, workdir, context):
             raise ValueError("عدد صفحات PDF يتجاوز الحد المسموح.")
         outputs = []
         for i, page in enumerate(pdf):
+            rendered_pixels = page.rect.width * page.rect.height * 2.25
+            if rendered_pixels > MAX_IMAGE_PIXELS:
+                pdf.close()
+                raise ValueError("أبعاد إحدى صفحات PDF كبيرة جداً لتحويلها إلى صورة.")
             pix = page.get_pixmap(matrix=fitz.Matrix(1.5, 1.5), alpha=False)
             target = workdir / f"صفحة_{i+1}.png"
             pix.save(target)
