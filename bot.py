@@ -445,10 +445,13 @@ async def after_file_prompt(update: Update, context: ContextTypes.DEFAULT_TYPE):
     return
 
 
-def main():
+def build_application(persistence=None):
     if not TOKEN or TOKEN == "ضع_رمز_البوت_هنا":
         raise SystemExit("يرجى ضبط BOT_TOKEN في متغيرات البيئة قبل التشغيل.")
-    app = Application.builder().token(TOKEN).build()
+    builder = Application.builder().token(TOKEN)
+    if persistence is not None:
+        builder = builder.persistence(persistence)
+    app = builder.build()
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("help", help_command))
     app.add_handler(CallbackQueryHandler(choose, pattern=r"^(home|help|image_word|text_doc|images_pdf|pdf_word|word_pdf|pdf_images|image_convert|pdf_tools|img_ocr|img_embed|pdf_merge|pdf_split|pdf_compress|pdf_text)$"))
@@ -457,7 +460,12 @@ def main():
     app.add_handler(CallbackQueryHandler(image_format_choice, pattern=r"^fmt_(png|jpg|webp)$"))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, receive_text))
     app.add_handler(MessageHandler(filters.Document.ALL | filters.PHOTO, receive_file))
-    log.info("البوت يعمل")
+    return app
+
+
+def main():
+    app = build_application()
+    log.info("البوت يعمل بنظام Polling المحلي")
     app.run_polling(allowed_updates=Update.ALL_TYPES)
 
 
