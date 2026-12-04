@@ -74,7 +74,7 @@ def pdf_tools_keyboard():
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data.clear()
     await update.message.reply_text(
-        "مرحباً بك في المحوّل الذكي 📁\\nاختر الخدمة التي تريدها من القائمة:",
+        "مرحباً بك في المحوّل الذكي 📁\nاختر الخدمة التي تريدها من القائمة:",
         reply_markup=main_keyboard(),
     )
 
@@ -82,7 +82,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(
         f"أرسل الملف بعد اختيار الخدمة. الحد الأقصى للملف {MAX_FILE_MB} ميغابايت، "
-        f"وحد PDF الافتراضي {MAX_PDF_PAGES} صفحة.\\n"
+        f"وحد PDF الافتراضي {MAX_PDF_PAGES} صفحة.\n"
         "نحذف الملفات المؤقتة بعد المعالجة ولا نحتفظ بنسخ من ملفاتك."
     )
 
@@ -403,7 +403,7 @@ def process_single(op, source, workdir, context):
             pdf.save(out, garbage=4, deflate=True, deflate_images=True, deflate_fonts=True)
             pdf.close()
             return out
-        text = "\\n\\n".join(page.extract_text() or "" for page in reader.pages)
+        text = "\n\n".join(page.extract_text() or "" for page in reader.pages)
         if not text.strip():
             raise ValueError("لم يُعثر على نص قابل للاستخراج؛ قد يكون الملف ممسوحاً ضوئياً.")
         out = workdir / "النص_المستخرج.txt"
