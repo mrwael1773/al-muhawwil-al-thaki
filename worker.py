@@ -67,10 +67,23 @@ class SupabaseREST:
         await self.http.aclose()
 
     async def load_user_data(self):
-        rows = await self.request(
-            "GET", "/telegram_user_state",
-            params={"select": "user_id,data", "limit": "10000"},
-        ) or []
+        rows = []
+        page_size = 1000
+        offset = 0
+        while True:
+            batch = await self.request(
+                "GET", "/telegram_user_state",
+                params={
+                    "select": "user_id,data",
+                    "limit": str(page_size),
+                    "offset": str(offset),
+                    "order": "user_id.asc",
+                },
+            ) or []
+            rows.extend(batch)
+            if len(batch) < page_size:
+                break
+            offset += page_size
         return {int(row["user_id"]): unpack(row.get("data") or {}) for row in rows}
 
     async def save_user_data(self, user_id, data):
