@@ -93,7 +93,7 @@ class SupabaseREST:
         cutoff = (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat()
         await self.request(
             "DELETE", "/telegram_user_state",
-            params={"updated_at": f"lt.{cutoff}"},
+            params={"updated_at": f"lt.{cutoff}", "user_id": "neq.0"},
         )
 
     async def pending(self):
