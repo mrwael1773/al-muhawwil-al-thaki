@@ -1,11 +1,14 @@
 import tempfile
 import unittest
+from types import SimpleNamespace
+
+from PIL import Image
 from pathlib import Path
 
 from docx import Document
 from pypdf import PdfReader, PdfWriter
 
-from bot import add_document_paragraph, create_arabic_pdf, process_queue
+from bot import add_document_paragraph, create_arabic_pdf, process_queue, process_single
 from worker import pack, unpack
 
 
@@ -45,6 +48,18 @@ class ConverterTests(unittest.TestCase):
                 paths.append(path)
             with self.assertRaisesRegex(ValueError, "إجمالاً"):
                 process_queue("pdf_merge", paths, root)
+
+    def test_jpg_image_conversion_uses_jpeg_encoder(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            source = root / "source.png"
+            Image.new("RGBA", (12, 12), (255, 0, 0, 128)).save(source)
+            context = SimpleNamespace(user_data={"target_format": "JPG"})
+            output = process_single("image_convert", source, root, context)
+            self.assertEqual(output.suffix, ".jpg")
+            with Image.open(output) as converted:
+                self.assertEqual(converted.format, "JPEG")
+                self.assertEqual(converted.mode, "RGB")
 
     def test_persistence_round_trips_binary_data(self):
         original = {"files": [b"first", bytearray(b"second")], "nested": {"ok": True}}
