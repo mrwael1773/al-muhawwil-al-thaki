@@ -119,13 +119,24 @@ async def choose(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data["operation"] = key
         context.user_data["queued_files"] = []
         prompt = "أرسل الملفات بالترتيب، ثم اضغط «إنهاء» بعد إرسالها."
-    elif key in ("pdf_word", "word_pdf", "pdf_images", "image_convert", "pdf_split", "pdf_compress", "pdf_text"):
+    elif key == "image_convert":
+        context.user_data["operation"] = key
+        await q.edit_message_text(
+            "اختر الصيغة التي تريد تحويل الصورة إليها:",
+            reply_markup=InlineKeyboardMarkup([
+                [InlineKeyboardButton("PNG", callback_data="fmt_png"),
+                 InlineKeyboardButton("JPG", callback_data="fmt_jpg"),
+                 InlineKeyboardButton("WEBP", callback_data="fmt_webp")],
+                [InlineKeyboardButton("رجوع", callback_data="home")],
+            ])
+        )
+        return
+    elif key in ("pdf_word", "word_pdf", "pdf_images", "pdf_split", "pdf_compress", "pdf_text"):
         context.user_data["operation"] = key
         prompt = {
             "pdf_word": "أرسل ملف PDF لتحويله إلى Word.",
             "word_pdf": "أرسل ملف Word بصيغة DOCX لتحويله إلى PDF.",
             "pdf_images": "أرسل ملف PDF لتحويل صفحاته إلى صور.",
-            "image_convert": "أرسل صورة، ثم حدد الصيغة المطلوبة.",
             "pdf_split": "أرسل ملف PDF لتقسيمه إلى ملفات منفصلة لكل صفحة.",
             "pdf_compress": "أرسل ملف PDF لضغطه.",
             "pdf_text": "أرسل ملف PDF لاستخراج النص منه.",
