@@ -162,7 +162,7 @@ Deno.serve(async (req: Request) => {
         }
         await telegramCall(botToken, "sendMessage", {
           chat_id: chatId,
-          text: "👋 أهلاً بك في المحوِّل الذكي\n\nاختر العملية التي تريد تنفيذها من الأزرار بالأسفل.\n\n🖼️ صورة إلى Word: استخراج الكتابة أو وضع الصورة داخل المستند.\n✍️ نص إلى ملف: تحويل النص المكتوب إلى Word أو PDF.\n📄 تحويل المستندات: PDF إلى Word أو Word إلى PDF.\n🧰 أدوات PDF: تقسيم الصفحات أو تقليل حجم الملف أو استخراج النص.\n🖼️ تغيير صيغة صورة: PNG أو JPG أو WEBP.\n📊 PDF إلى Excel: استخراج الجداول إلى Excel.\n🖨 PDF مصوّر إلى Word: قراءة الصفحات المصوّرة.\n🧠 تلخيص PDF: استخراج أهم الجمل محلياً.\n\nبعد اختيار الخدمة، اتبع التعليمات وأرسل الملف المطلوب.",
+          text: "👋 أهلاً بك في المحوِّل الذكي\n\nاختر العملية التي تريد تنفيذها من الأزرار بالأسفل.\n\n🖼️ صورة إلى Word: استخراج الكتابة أو وضع الصورة داخل المستند.\n✍️ نص إلى ملف: تحويل النص المكتوب إلى Word أو PDF.\n📄 تحويل المستندات: PDF إلى Word أو Word إلى PDF.\n🧰 أدوات PDF: تقسيم الصفحات أو تقليل حجم الملف أو استخراج النص.\n🖼️ تغيير صيغة صورة: PNG أو JPG أو WEBP.\n📊 PDF إلى Excel: استخراج الجداول إلى Excel.\n🖨 PDF مصوّر إلى Word: قراءة الصفحات المصوّرة.\n🧠 تلخيص PDF: استخراج أهم الجمل محلياً.\n📦 التحويل الجماعي: تحويل حتى 5 ملفات من النوع نفسه في طلب واحد.\n\nبعد اختيار الخدمة، اتبع التعليمات وأرسل الملف المطلوب.",
           reply_markup: {
             inline_keyboard: [
               [{ text: "🖼️ تحويل صورة إلى Word", callback_data: "image_word" }],
@@ -175,6 +175,7 @@ Deno.serve(async (req: Request) => {
               [{ text: "📊 PDF إلى Excel", callback_data: "pdf_excel" }],
               [{ text: "🖨 PDF مصوّر إلى Word", callback_data: "pdf_ocr_word" }],
               [{ text: "🧠 تلخيص PDF", callback_data: "pdf_summary" }],
+              [{ text: "📦 تحويل عدة ملفات", callback_data: "batch_start" }],
               [{ text: "❓ شرح الخدمات وطريقة الاستخدام", callback_data: "help" }],
             ],
           },
@@ -202,6 +203,19 @@ Deno.serve(async (req: Request) => {
           const nextState = { ...(savedState?.data ?? {}) };
           if (["home", "help", "image_word", "pdf_tools"].includes(callbackData)) {
             for (const key of Object.keys(nextState)) delete nextState[key];
+          } else if (callbackData === "batch_start") {
+            nextState.batch_mode = true;
+            nextState.queued_files = [];
+            delete nextState.operation;
+            delete nextState.pending_text;
+          } else if (callbackData.startsWith("batch_") && callbackData !== "batch_finish") {
+            const batchOperation = callbackData.slice(6);
+            nextState.batch_mode = true;
+            nextState.operation = batchOperation;
+            nextState.queued_files = [];
+            delete nextState.pending_text;
+          } else if (callbackData === "batch_finish") {
+            // Keep the queue intact; the GitHub worker consumes it.
           } else if (callbackData === "text_doc") {
             nextState.operation = "text_doc";
             delete nextState.pending_text;
@@ -252,6 +266,33 @@ Deno.serve(async (req: Request) => {
           } else if (callbackData === "help") {
             responseText = "❓ طريقة الاستخدام\n\n1️⃣ اضغط على الخدمة المناسبة من القائمة.\n2️⃣ اقرأ التعليمات التي تظهر لك.\n3️⃣ أرسل النص أو الملف المطلوب فقط.\n4️⃣ انتظر حتى يكتمل التحويل؛ قد تستغرق المعالجة 5 دقائق أو أكثر.\n\n📦 الحد الأقصى لحجم الملف: 20 ميغابايت.\n📄 الحد الأقصى لملف PDF: 30 صفحة.\n\nالخدمات الجديدة:\n• PDF إلى Excel: أرسل ملفاً يحتوي على جداول واضحة.\n• PDF مصوّر إلى Word: أرسل ملف PDF ممسوحاً ضوئياً.\n• تلخيص PDF: أرسل PDF يحتوي على نص قابل للاستخراج.\n\nأمثلة:\n• تريد استخراج كتابة من صورة؟ اختر «تحويل صورة إلى Word» ثم «استخراج الكتابة».\n• لديك نص وتريد ملفاً؟ اختر «تحويل نص مكتوب إلى Word أو PDF».\n• تريد تقليل حجم PDF؟ اختر «أدوات PDF» ثم «تقليل حجم ملف PDF».";
             replyMarkup = backKeyboard;
+          } else if (callbackData === "batch_start") {
+            responseText = "📦 التحويل الجماعي\\n\\nاختر نوع التحويل، ثم أرسل حتى 5 ملفات من النوع نفسه. بعد إرسال الملفات اضغط «إنهاء التحويل». الحد الإجمالي 50 ميغابايت.";
+            replyMarkup = { inline_keyboard: [
+              [{ text: "PDF إلى Word", callback_data: "batch_pdf_word" }],
+              [{ text: "Word إلى PDF", callback_data: "batch_word_pdf" }],
+              [{ text: "PDF إلى صور", callback_data: "batch_pdf_images" }],
+              [{ text: "PDF إلى Excel", callback_data: "batch_pdf_excel" }],
+              [{ text: "PDF مصوّر إلى Word", callback_data: "batch_pdf_ocr_word" }],
+              [{ text: "تلخيص PDF", callback_data: "batch_pdf_summary" }],
+              [{ text: "صورة إلى Word (استخراج النص)", callback_data: "batch_img_ocr" }],
+              [{ text: "تحويل صيغة الصور", callback_data: "batch_image_convert" }],
+              [{ text: "رجوع", callback_data: "home" }],
+            ] };
+          } else if (callbackData.startsWith("batch_") && callbackData !== "batch_finish") {
+            const batchNames: Record<string, string> = {
+              batch_pdf_word: "PDF إلى Word", batch_word_pdf: "Word إلى PDF",
+              batch_pdf_images: "PDF إلى صور", batch_pdf_excel: "PDF إلى Excel",
+              batch_pdf_ocr_word: "PDF مصوّر إلى Word", batch_pdf_summary: "تلخيص PDF",
+              batch_img_ocr: "صورة إلى Word", batch_image_convert: "تحويل صيغة الصور",
+            };
+            responseText = `تم اختيار التحويل الجماعي: ${batchNames[callbackData] ?? "الخدمة المحددة"}. أرسل حتى 5 ملفات، ثم اضغط «إنهاء التحويل» عند الانتهاء.`;
+            replyMarkup = { inline_keyboard: [
+              [{ text: "✅ إنهاء التحويل", callback_data: "batch_finish" }],
+              [{ text: "إلغاء والعودة", callback_data: "home" }],
+            ] };
+          } else if (callbackData === "batch_finish") {
+            responseText = "⏳ جارٍ تجهيز ملفاتك للتحويل الجماعي. انتظر وصول النتائج.";
           } else if (callbackData === "image_word") {
             responseText = "🖼️ تحويل صورة إلى Word\n\nاختر ما تريد فعله بالصورة:\n• استخراج الكتابة: يجعل النص داخل الصورة قابلاً للتعديل.\n• إدراج الصورة كما هي: يضع الصورة داخل ملف Word دون استخراج الكتابة.";
             replyMarkup = { inline_keyboard: [
@@ -324,11 +365,13 @@ Deno.serve(async (req: Request) => {
           : { data: null, error: null };
         if (senderStateError) throw senderStateError;
         const operation = senderState?.data?.operation;
-        const notice = !operation
-          ? "اختر الخدمة أولاً من القائمة بالضغط على /start."
-          : operation === "text_doc"
-            ? "الخدمة المحددة تستقبل نصاً. أرسل النص مباشرة في رسالة."
-            : "تم استلام ملفك بنجاح. ⏳ جارٍ العمل على طلبك، يُرجى الانتظار مدة لا تقل عن 5 دقائق. سنرسل إليك النتيجة فور اكتمال المعالجة.";
+        const notice = senderState?.data?.batch_mode
+          ? "تم استلام الملف. أرسل ملفاً آخر أو اضغط «إنهاء التحويل» لمعالجة الملفات المجمعة."
+          : !operation
+            ? "اختر الخدمة أولاً من القائمة بالضغط على /start."
+            : operation === "text_doc"
+              ? "الخدمة المحددة تستقبل نصاً. أرسل النص مباشرة في رسالة."
+              : "تم استلام ملفك بنجاح. ⏳ جارٍ العمل على طلبك، يُرجى الانتظار مدة لا تقل عن 5 دقائق. سنرسل إليك النتيجة فور اكتمال المعالجة.";
         await telegramCall(botToken, "sendMessage", {
           chat_id: chatId,
           text: notice,
