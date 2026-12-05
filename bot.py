@@ -54,6 +54,9 @@ def main_keyboard():
         [InlineKeyboardButton("🧩 PDF إلى صور", callback_data="pdf_images")],
         [InlineKeyboardButton("🔄 تحويل صيغة صورة", callback_data="image_convert")],
         [InlineKeyboardButton("🛠 أدوات PDF", callback_data="pdf_tools")],
+        [InlineKeyboardButton("📊 PDF إلى Excel", callback_data="pdf_excel")],
+        [InlineKeyboardButton("🖨 PDF مصوّر إلى Word", callback_data="pdf_ocr_word")],
+        [InlineKeyboardButton("🧠 تلخيص PDF", callback_data="pdf_summary")],
         [InlineKeyboardButton("ℹ️ المساعدة", callback_data="help")],
     ]
     return InlineKeyboardMarkup(rows)
@@ -87,7 +90,7 @@ async def choose(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data.clear()
         context.user_data["operation"] = key
         return
-    if key in ("pdf_word", "word_pdf", "pdf_images", "pdf_split", "pdf_compress", "pdf_text"):
+    if key in ("pdf_word", "word_pdf", "pdf_images", "pdf_split", "pdf_compress", "pdf_text", "pdf_excel", "pdf_ocr_word", "pdf_summary"):
         context.user_data.clear()
         context.user_data["operation"] = key
         return
@@ -188,6 +191,7 @@ async def receive_file(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "pdf_word": {".pdf"}, "word_pdf": {".docx"},
         "pdf_images": {".pdf"}, "image_convert": {".png", ".jpg", ".jpeg", ".webp"},
         "pdf_split": {".pdf"}, "pdf_compress": {".pdf"}, "pdf_text": {".pdf"},
+        "pdf_excel": {".pdf"}, "pdf_ocr_word": {".pdf"}, "pdf_summary": {".pdf"},
     }
     if op in allowed and suffix not in allowed[op]:
         await update.message.reply_text("صيغة الملف غير مناسبة لهذه الخدمة.")
@@ -227,6 +231,84 @@ def process_single(op, source, workdir, context):
             for line in text.splitlines():
                 add_document_paragraph(doc, line)
         doc.save(out)
+        return out
+
+    if op == "pdf_ocr_word":
+        pdf = fitz.open(source)
+        try:
+            if pdf.page_count == 0 or pdf.page_count > MAX_PDF_PAGES:
+                raise ValueError(f"الحد الأقصى هو {MAX_PDF_PAGES} صفحة.")
+            doc = Document()
+            for page_number, page in enumerate(pdf, start=1):
+                pix = page.get_pixmap(matrix=fitz.Matrix(2, 2), alpha=False)
+                image = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
+                try:
+                    extracted = pytesseract.image_to_string(image, lang="ara+eng")
+                finally:
+                    image.close()
+                if extracted.strip():
+                    heading = doc.add_paragraph(f"الصفحة {page_number}")
+                    heading.runs[0].bold = True
+                    for line in extracted.splitlines():
+                        if line.strip():
+                            add_document_paragraph(doc, line)
+            out = workdir / "مستند_من_PDF_مصوّر.docx"
+            doc.save(out)
+            if not any(p.text.strip() for p in doc.paragraphs):
+                raise ValueError("لم أتمكن من استخراج نص واضح من صفحات PDF.")
+            return out
+        finally:
+            pdf.close()
+
+    if op == "pdf_summary":
+        reader = PdfReader(str(source))
+        check_pages(reader)
+        text = "\\n".join(page.extract_text() or "" for page in reader.pages)
+        if not text.strip():
+            raise ValueError("هذا الملف مصوّر ولا يحتوي على نص قابل للاستخراج. استخدم خدمة PDF المصوّر إلى Word أولاً.")
+        sentences = [part.strip() for part in __import__("re").split(r"(?<=[.!؟])\\s+|\\n+", text) if len(part.strip()) >= 35]
+        if not sentences:
+            raise ValueError("النص قصير جداً أو لا يحتوي على جمل كافية للتلخيص.")
+        words = __import__("re").findall(r"[\\w\\u0600-\\u06FF]+", text.lower())
+        stop = {"في", "من", "على", "إلى", "عن", "أن", "إن", "هو", "هي", "هذا", "هذه", "كان", "مع", "ما", "لا", "و", "the", "and", "for", "with", "that"}
+        freq = {}
+        for word in words:
+            if len(word) > 2 and word not in stop:
+                freq[word] = freq.get(word, 0) + 1
+        scored = []
+        for index, sentence in enumerate(sentences):
+            tokens = __import__("re").findall(r"[\\w\\u0600-\\u06FF]+", sentence.lower())
+            score = sum(freq.get(token, 0) for token in tokens) / max(len(tokens), 1)
+            scored.append((score, index, sentence))
+        chosen = sorted(sorted(scored, reverse=True)[:max(3, min(8, len(sentences)//4 or 3))], key=lambda item: item[1])
+        summary = "ملخص آلي أولي (استخراج أهم الجمل، وليس تلخيصاً توليدياً):\\n\\n" + "\\n".join("• " + item[2] for item in chosen)
+        out = workdir / "ملخص_المستند.txt"
+        out.write_text(summary, encoding="utf-8")
+        return out
+
+    if op == "pdf_excel":
+        import pdfplumber
+        from openpyxl import Workbook
+        workbook = Workbook()
+        sheet = workbook.active
+        sheet.title = "الجداول"
+        found = 0
+        with pdfplumber.open(str(source)) as pdf:
+            if not pdf.pages or len(pdf.pages) > MAX_PDF_PAGES:
+                raise ValueError(f"الحد الأقصى هو {MAX_PDF_PAGES} صفحة.")
+            for page_number, page in enumerate(pdf.pages, start=1):
+                for table in page.extract_tables() or []:
+                    if not table:
+                        continue
+                    sheet.append([f"الصفحة {page_number}"])
+                    for row in table:
+                        sheet.append([cell or "" for cell in row])
+                    sheet.append([])
+                    found += 1
+        if not found:
+            raise ValueError("لم أعثر على جداول واضحة في الملف. قد يحتاج الملف المصوّر إلى OCR أولاً.")
+        out = workdir / "جداول_PDF.xlsx"
+        workbook.save(out)
         return out
 
     if op == "pdf_word":
@@ -374,7 +456,7 @@ def build_application(persistence=None):
     app = builder.build()
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("help", help_command))
-    app.add_handler(CallbackQueryHandler(choose, pattern=r"^(home|help|image_word|text_doc|pdf_word|word_pdf|pdf_images|image_convert|pdf_tools|img_ocr|img_embed|pdf_split|pdf_compress|pdf_text)$"))
+    app.add_handler(CallbackQueryHandler(choose, pattern=r"^(home|help|image_word|text_doc|pdf_word|word_pdf|pdf_images|image_convert|pdf_tools|img_ocr|img_embed|pdf_split|pdf_compress|pdf_text|pdf_excel|pdf_ocr_word|pdf_summary)$"))
     app.add_handler(CallbackQueryHandler(text_format, pattern=r"^text_as_(docx|pdf)$"))
     app.add_handler(CallbackQueryHandler(image_format_choice, pattern=r"^fmt_(png|jpg|webp)$"))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, receive_text))
