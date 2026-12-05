@@ -13,6 +13,7 @@ from worker import pack, unpack
 from bot import append_batch_file, MAX_BATCH_BYTES, MAX_BATCH_FILES
 from openpyxl import load_workbook
 from reportlab.platypus import SimpleDocTemplate, Table, TableStyle
+from reportlab.lib import colors
 
 
 class ConverterTests(unittest.TestCase):
@@ -93,7 +94,7 @@ class ConverterTests(unittest.TestCase):
             document = SimpleDocTemplate(str(source))
             table = Table([["Name", "Score"], ["Wael", "95"], ["Sara", "91"]])
             table.setStyle(TableStyle([
-                ("GRID", (0, 0), (-1, -1), 1, __import__("reportlab").lib.colors.black),
+                ("GRID", (0, 0), (-1, -1), 1, colors.black),
             ]))
             document.build([table])
             output = process_single("pdf_excel", source, root, SimpleNamespace(user_data={}))
