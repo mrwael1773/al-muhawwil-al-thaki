@@ -10,6 +10,9 @@ from pypdf import PdfReader, PdfWriter
 from bot import add_document_paragraph, check_pages, create_arabic_pdf, process_single
 from quality import validate_input, validate_output
 from worker import pack, unpack
+from bot import append_batch_file, MAX_BATCH_BYTES, MAX_BATCH_FILES
+from openpyxl import load_workbook
+from reportlab.platypus import SimpleDocTemplate, Table, TableStyle
 
 
 class ConverterTests(unittest.TestCase):
@@ -54,6 +57,51 @@ class ConverterTests(unittest.TestCase):
             with Image.open(output) as converted:
                 self.assertEqual(converted.format, "JPEG")
                 self.assertEqual(converted.mode, "RGB")
+
+    def test_batch_queue_enforces_file_count_and_total_size(self):
+        queue = []
+        for index in range(MAX_BATCH_FILES):
+            count = append_batch_file(queue, {"file_id": str(index), "file_size": 1})
+        self.assertEqual(count, MAX_BATCH_FILES)
+        with self.assertRaisesRegex(ValueError, "5 ملفات"):
+            append_batch_file(queue, {"file_id": "overflow", "file_size": 1})
+
+        sized_queue = [{"file_size": MAX_BATCH_BYTES - 10}]
+        with self.assertRaisesRegex(ValueError, "50 ميغابايت"):
+            append_batch_file(sized_queue, {"file_id": "too-large", "file_size": 11})
+
+    def test_local_pdf_summary_creates_readable_text_file(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            source = root / "source.pdf"
+            create_arabic_pdf(
+                "Artificial intelligence helps people analyze information and organize documents. "
+                "The system can extract useful sentences from a document without an external AI service. "
+                "This is a local extractive summary test with enough text to select important sentences.",
+                source,
+            )
+            output = process_single("pdf_summary", source, root, SimpleNamespace(user_data={}))
+            self.assertEqual(output.suffix, ".txt")
+            summary = output.read_text(encoding="utf-8")
+            self.assertIn("ملخص آلي أولي", summary)
+            self.assertTrue(summary.strip())
+
+    def test_pdf_tables_export_to_valid_xlsx(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            source = root / "table.pdf"
+            document = SimpleDocTemplate(str(source))
+            table = Table([["Name", "Score"], ["Wael", "95"], ["Sara", "91"]])
+            table.setStyle(TableStyle([
+                ("GRID", (0, 0), (-1, -1), 1, __import__("reportlab").lib.colors.black),
+            ]))
+            document.build([table])
+            output = process_single("pdf_excel", source, root, SimpleNamespace(user_data={}))
+            self.assertEqual(output.suffix, ".xlsx")
+            workbook = load_workbook(output, read_only=True)
+            values = list(workbook.active.values)
+            workbook.close()
+            self.assertIn(("Name", "Score"), values)
 
     def test_persistence_round_trips_binary_data(self):
         original = {"files": [b"first", bytearray(b"second")], "nested": {"ok": True}}
