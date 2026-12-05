@@ -11,7 +11,7 @@ from pypdf import PdfReader
 
 
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp"}
-PDF_OPERATIONS = {"pdf_word", "pdf_images", "pdf_split", "pdf_compress", "pdf_text"}
+PDF_OPERATIONS = {"pdf_word", "pdf_images", "pdf_split", "pdf_compress", "pdf_text", "pdf_excel", "pdf_ocr_word", "pdf_summary"}
 IMAGE_OPERATIONS = {"img_ocr", "img_embed", "image_convert"}
 MAX_OUTPUT_BYTES = 45 * 1024 * 1024
 MAX_IMAGE_PIXELS = 25_000_000
@@ -120,6 +120,17 @@ def validate_output(path, max_bytes: int = MAX_OUTPUT_BYTES) -> None:
         _check_docx(path)
     elif suffix in IMAGE_SUFFIXES:
         _check_image(path)
+    elif suffix == ".xlsx":
+        try:
+            from openpyxl import load_workbook
+            workbook = load_workbook(path, read_only=True)
+            if not workbook.sheetnames:
+                raise ValueError("ملف Excel الناتج لا يحتوي على أوراق.")
+            workbook.close()
+        except ValueError:
+            raise
+        except Exception as exc:
+            raise ValueError("ملف Excel الناتج غير صالح.") from exc
     elif suffix == ".txt":
         try:
             if not path.read_text(encoding="utf-8").strip():
