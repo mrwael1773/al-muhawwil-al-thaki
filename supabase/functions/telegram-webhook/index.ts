@@ -217,10 +217,12 @@ Deno.serve(async (req: Request) => {
           } else if (callbackData === "batch_finish") {
             // Keep the queue intact; the GitHub worker consumes it.
           } else if (callbackData === "text_doc") {
+            delete nextState.batch_mode;
             nextState.operation = "text_doc";
             delete nextState.pending_text;
             delete nextState.queued_files;
           } else if (["img_ocr", "img_embed", "pdf_word", "word_pdf", "pdf_images", "pdf_split", "pdf_compress", "pdf_text", "image_convert", "pdf_excel", "pdf_ocr_word", "pdf_summary"].includes(callbackData)) {
+            delete nextState.batch_mode;
             nextState.operation = callbackData;
             delete nextState.pending_text;
             delete nextState.queued_files;
@@ -276,7 +278,7 @@ Deno.serve(async (req: Request) => {
               [{ text: "PDF مصوّر إلى Word", callback_data: "batch_pdf_ocr_word" }],
               [{ text: "تلخيص PDF", callback_data: "batch_pdf_summary" }],
               [{ text: "صورة إلى Word (استخراج النص)", callback_data: "batch_img_ocr" }],
-              [{ text: "تحويل صيغة الصور", callback_data: "batch_image_convert" }],
+              [{ text: "تحويل الصور إلى PNG", callback_data: "batch_image_convert" }],
               [{ text: "رجوع", callback_data: "home" }],
             ] };
           } else if (callbackData.startsWith("batch_") && callbackData !== "batch_finish") {
