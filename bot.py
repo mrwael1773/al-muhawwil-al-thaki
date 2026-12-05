@@ -239,23 +239,27 @@ def process_single(op, source, workdir, context):
             if pdf.page_count == 0 or pdf.page_count > MAX_PDF_PAGES:
                 raise ValueError(f"الحد الأقصى هو {MAX_PDF_PAGES} صفحة.")
             doc = Document()
+            extracted_any = False
             for page_number, page in enumerate(pdf, start=1):
                 pix = page.get_pixmap(matrix=fitz.Matrix(2, 2), alpha=False)
+                if pix.width * pix.height > MAX_IMAGE_PIXELS:
+                    raise ValueError("أبعاد إحدى صفحات PDF كبيرة جداً لمعالجة OCR.")
                 image = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
                 try:
                     extracted = pytesseract.image_to_string(image, lang="ara+eng")
                 finally:
                     image.close()
                 if extracted.strip():
+                    extracted_any = True
                     heading = doc.add_paragraph(f"الصفحة {page_number}")
                     heading.runs[0].bold = True
                     for line in extracted.splitlines():
                         if line.strip():
                             add_document_paragraph(doc, line)
             out = workdir / "مستند_من_PDF_مصوّر.docx"
-            doc.save(out)
-            if not any(p.text.strip() for p in doc.paragraphs):
+            if not extracted_any:
                 raise ValueError("لم أتمكن من استخراج نص واضح من صفحات PDF.")
+            doc.save(out)
             return out
         finally:
             pdf.close()
