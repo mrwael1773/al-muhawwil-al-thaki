@@ -7,6 +7,8 @@ on:
     paths:
       - '.github/workflows/worker.yml'
       - 'worker.py'
+      - 'run_worker.py'
+      - 'quality.py'
       - 'bot.py'
       - 'requirements.txt'
   schedule:
@@ -77,6 +79,6 @@ jobs:
         if: steps.secrets.outputs.ready == 'true'
         run: pip install -r requirements.txt
 
-      - name: Process pending Telegram updates
+      - name: Process pending Telegram updates with quality checks
         if: steps.secrets.outputs.ready == 'true'
-        run: python worker.py
+        run: python run_worker.py

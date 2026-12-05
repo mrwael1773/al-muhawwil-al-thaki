@@ -21,6 +21,6 @@ jobs:
       - name: Install Python dependencies
         run: pip install -r requirements.txt
       - name: Check Python syntax
-        run: python -m compileall -q bot.py worker.py tests
+        run: python -m compileall -q bot.py worker.py run_worker.py quality.py tests
       - name: Run regression tests
         run: python -m unittest discover -s tests -v
