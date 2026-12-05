@@ -15,6 +15,8 @@ PDF_OPERATIONS = {"pdf_word", "pdf_images", "pdf_split", "pdf_compress", "pdf_te
 IMAGE_OPERATIONS = {"img_ocr", "img_embed", "image_convert"}
 MAX_OUTPUT_BYTES = 45 * 1024 * 1024
 MAX_IMAGE_PIXELS = 25_000_000
+MAX_DOCX_UNCOMPRESSED_BYTES = 100 * 1024 * 1024
+MAX_DOCX_MEMBERS = 2_000
 
 
 def _check_size(path: Path, maximum: int) -> int:
@@ -62,8 +64,18 @@ def _check_pdf(path: Path, max_pages: int | None = None) -> int:
 def _check_docx(path: Path) -> None:
     try:
         with zipfile.ZipFile(path) as archive:
+            members = archive.infolist()
+            if len(members) > MAX_DOCX_MEMBERS:
+                raise ValueError("ملف Word يحتوي على عدد مكونات غير مسموح.")
+            expanded_size = sum(member.file_size for member in members)
+            if expanded_size > MAX_DOCX_UNCOMPRESSED_BYTES:
+                raise ValueError("محتوى ملف Word المضغوط أكبر من الحد الآمن.")
+            if any(member.flag_bits & 0x1 for member in members):
+                raise ValueError("ملفات Word المشفرة غير مدعومة.")
+            if "word/document.xml" not in archive.namelist():
+                raise ValueError("ملف Word تالف أو ليس مستند DOCX صالحاً.")
             bad_member = archive.testzip()
-            if bad_member is not None or "word/document.xml" not in archive.namelist():
+            if bad_member is not None:
                 raise ValueError("ملف Word تالف أو ليس مستند DOCX صالحاً.")
     except ValueError:
         raise
