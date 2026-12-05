@@ -267,13 +267,13 @@ def process_single(op, source, workdir, context):
     if op == "pdf_summary":
         reader = PdfReader(str(source))
         check_pages(reader)
-        text = "\\n".join(page.extract_text() or "" for page in reader.pages)
+        text = "\n".join(page.extract_text() or "" for page in reader.pages)
         if not text.strip():
             raise ValueError("هذا الملف مصوّر ولا يحتوي على نص قابل للاستخراج. استخدم خدمة PDF المصوّر إلى Word أولاً.")
-        sentences = [part.strip() for part in __import__("re").split(r"(?<=[.!؟])\\s+|\\n+", text) if len(part.strip()) >= 35]
+        sentences = [part.strip() for part in __import__("re").split(r"(?<=[.!؟])\s+|\n+", text) if len(part.strip()) >= 35]
         if not sentences:
             raise ValueError("النص قصير جداً أو لا يحتوي على جمل كافية للتلخيص.")
-        words = __import__("re").findall(r"[\\w\\u0600-\\u06FF]+", text.lower())
+        words = __import__("re").findall(r"[\w\u0600-\u06FF]+", text.lower())
         stop = {"في", "من", "على", "إلى", "عن", "أن", "إن", "هو", "هي", "هذا", "هذه", "كان", "مع", "ما", "لا", "و", "the", "and", "for", "with", "that"}
         freq = {}
         for word in words:
@@ -281,11 +281,11 @@ def process_single(op, source, workdir, context):
                 freq[word] = freq.get(word, 0) + 1
         scored = []
         for index, sentence in enumerate(sentences):
-            tokens = __import__("re").findall(r"[\\w\\u0600-\\u06FF]+", sentence.lower())
+            tokens = __import__("re").findall(r"[\w\u0600-\u06FF]+", sentence.lower())
             score = sum(freq.get(token, 0) for token in tokens) / max(len(tokens), 1)
             scored.append((score, index, sentence))
         chosen = sorted(sorted(scored, reverse=True)[:max(3, min(8, len(sentences)//4 or 3))], key=lambda item: item[1])
-        summary = "ملخص آلي أولي (استخراج أهم الجمل، وليس تلخيصاً توليدياً):\\n\\n" + "\\n".join("• " + item[2] for item in chosen)
+        summary = "ملخص آلي أولي (استخراج أهم الجمل، وليس تلخيصاً توليدياً):\n\n" + "\n".join("• " + item[2] for item in chosen)
         out = workdir / "ملخص_المستند.txt"
         out.write_text(summary, encoding="utf-8")
         return out
