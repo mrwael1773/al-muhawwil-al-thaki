@@ -57,6 +57,7 @@ def main_keyboard():
         [InlineKeyboardButton("📊 PDF إلى Excel", callback_data="pdf_excel")],
         [InlineKeyboardButton("🖨 PDF مصوّر إلى Word", callback_data="pdf_ocr_word")],
         [InlineKeyboardButton("🧠 تلخيص PDF", callback_data="pdf_summary")],
+        [InlineKeyboardButton("📦 تحويل عدة ملفات", callback_data="batch_start")],
         [InlineKeyboardButton("ℹ️ المساعدة", callback_data="help")],
     ]
     return InlineKeyboardMarkup(rows)
@@ -76,6 +77,8 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def choose(update: Update, context: ContextTypes.DEFAULT_TYPE):
     q = update.callback_query
     key = q.data
+    if key.startswith("batch_"):
+        return
 
     # Supabase edits the visible menu immediately. The worker only updates
     # the user's saved selection so file processing remains on GitHub.
@@ -197,6 +200,26 @@ async def receive_file(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text("صيغة الملف غير مناسبة لهذه الخدمة.")
         return
 
+    if context.user_data.get("batch_mode"):
+        queue = context.user_data.setdefault("queued_files", [])
+        total_bytes = sum(int(item.get("file_size") or 0) for item in queue)
+        if len(queue) >= 5:
+            await update.message.reply_text("وصلت للحد الأقصى: 5 ملفات. اضغط «إنهاء التحويل» لمعالجتها.")
+            return
+        if total_bytes + size > 50 * 1024 * 1024:
+            await update.message.reply_text("إجمالي حجم الملفات تجاوز 50 ميغابايت. اضغط «إنهاء التحويل» لمعالجة الملفات التي أرسلتها.")
+            return
+        queue.append({
+            "file_id": media.file_id,
+            "file_name": (doc.file_name if doc and doc.file_name else f"image_{len(queue) + 1}{suffix}"),
+            "file_size": size,
+            "suffix": suffix,
+        })
+        await update.message.reply_text(
+            f"تمت إضافة الملف ({len(queue)}/5). أرسل ملفاً آخر أو اضغط «إنهاء التحويل»."
+        )
+        return
+
     try:
         with tempfile.TemporaryDirectory(prefix="muhawwil_") as td:
             base = Path(td)
@@ -216,6 +239,53 @@ async def receive_file(update: Update, context: ContextTypes.DEFAULT_TYPE):
     finally:
         context.user_data.clear()
         await update.message.reply_text("انتهت العملية. اختر خدمة أخرى:", reply_markup=main_keyboard())
+
+
+async def finish_batch(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
+    queue = list(context.user_data.get("queued_files") or [])
+    operation = context.user_data.get("operation")
+    if not context.user_data.get("batch_mode") or not operation:
+        await query.message.reply_text("لم يتم إعداد تحويل جماعي. اختر الخدمة أولاً من القائمة.")
+        return
+    if not queue:
+        await query.message.reply_text("لم ترسل أي ملفات بعد.")
+        return
+
+    await query.message.reply_text(f"بدأ تحويل {len(queue)} ملفات. قد يستغرق ذلك بعض الوقت.")
+    succeeded = 0
+    failed = 0
+    try:
+        for index, item in enumerate(queue, start=1):
+            try:
+                with tempfile.TemporaryDirectory(prefix="muhawwil_batch_") as td:
+                    base = Path(td)
+                    suffix = item.get("suffix") or Path(item.get("file_name", "")).suffix.lower()
+                    source = base / f"input_{index}{suffix}"
+                    telegram_file = await context.bot.get_file(item["file_id"])
+                    await telegram_file.download_to_drive(custom_path=str(source))
+                    if source.stat().st_size > MAX_FILE_BYTES:
+                        raise ValueError(f"حجم الملف أكبر من الحد ({MAX_FILE_MB} ميغابايت).")
+                    outputs = process_single(operation, source, base, context)
+                    if isinstance(outputs, list):
+                        for output in outputs:
+                            await send_output(query.message, output)
+                    else:
+                        await send_output(query.message, outputs)
+                    succeeded += 1
+            except Exception as exc:
+                failed += 1
+                log.exception("Batch item %s failed", index)
+                await query.message.reply_text(
+                    f"تعذر تحويل الملف رقم {index} ({item.get('file_name', 'بدون اسم')}): {safe_error(exc)}"
+                )
+        await query.message.reply_text(
+            f"اكتمل التحويل الجماعي. نجح: {succeeded}، تعذر: {failed}.",
+            reply_markup=main_keyboard(),
+        )
+    finally:
+        context.user_data.clear()
 
 
 def process_single(op, source, workdir, context):
@@ -461,6 +531,8 @@ def build_application(persistence=None):
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("help", help_command))
     app.add_handler(CallbackQueryHandler(choose, pattern=r"^(home|help|image_word|text_doc|pdf_word|word_pdf|pdf_images|image_convert|pdf_tools|img_ocr|img_embed|pdf_split|pdf_compress|pdf_text|pdf_excel|pdf_ocr_word|pdf_summary)$"))
+    app.add_handler(CallbackQueryHandler(choose, pattern=r"^batch_(start|pdf_word|word_pdf|pdf_images|pdf_excel|pdf_ocr_word|pdf_summary|image_convert|img_ocr|img_embed)$"))
+    app.add_handler(CallbackQueryHandler(finish_batch, pattern=r"^batch_finish$"))
     app.add_handler(CallbackQueryHandler(text_format, pattern=r"^text_as_(docx|pdf)$"))
     app.add_handler(CallbackQueryHandler(image_format_choice, pattern=r"^fmt_(png|jpg|webp)$"))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, receive_text))
