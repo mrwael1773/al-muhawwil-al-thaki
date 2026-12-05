@@ -35,6 +35,8 @@ MAX_PDF_PAGES = int(os.getenv("MAX_PDF_PAGES", "30"))
 MAX_FILE_BYTES = MAX_FILE_MB * 1024 * 1024
 MAX_OUTPUT_BYTES = 45 * 1024 * 1024
 MAX_IMAGE_PIXELS = 25_000_000
+MAX_BATCH_FILES = 5
+MAX_BATCH_BYTES = 50 * 1024 * 1024
 Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
 warnings.simplefilter("error", Image.DecompressionBombWarning)
 
@@ -43,6 +45,16 @@ logging.basicConfig(
     level=logging.INFO,
 )
 log = logging.getLogger("al-muhawwil")
+
+
+def append_batch_file(queue, file_item):
+    if len(queue) >= MAX_BATCH_FILES:
+        raise ValueError("وصلت للحد الأقصى: 5 ملفات.")
+    total_bytes = sum(int(item.get("file_size") or 0) for item in queue)
+    if total_bytes + int(file_item.get("file_size") or 0) > MAX_BATCH_BYTES:
+        raise ValueError("إجمالي حجم الملفات لا يمكن أن يتجاوز 50 ميغابايت.")
+    queue.append(dict(file_item))
+    return len(queue)
 
 
 def main_keyboard():
@@ -202,21 +214,18 @@ async def receive_file(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     if context.user_data.get("batch_mode"):
         queue = context.user_data.setdefault("queued_files", [])
-        total_bytes = sum(int(item.get("file_size") or 0) for item in queue)
-        if len(queue) >= 5:
-            await update.message.reply_text("وصلت للحد الأقصى: 5 ملفات. اضغط «إنهاء التحويل» لمعالجتها.")
+        try:
+            count = append_batch_file(queue, {
+                "file_id": media.file_id,
+                "file_name": (doc.file_name if doc and doc.file_name else f"image_{len(queue) + 1}{suffix}"),
+                "file_size": size,
+                "suffix": suffix,
+            })
+        except ValueError as exc:
+            await update.message.reply_text(f"{exc} اضغط «إنهاء التحويل» لمعالجة الملفات التي أرسلتها.")
             return
-        if total_bytes + size > 50 * 1024 * 1024:
-            await update.message.reply_text("إجمالي حجم الملفات تجاوز 50 ميغابايت. اضغط «إنهاء التحويل» لمعالجة الملفات التي أرسلتها.")
-            return
-        queue.append({
-            "file_id": media.file_id,
-            "file_name": (doc.file_name if doc and doc.file_name else f"image_{len(queue) + 1}{suffix}"),
-            "file_size": size,
-            "suffix": suffix,
-        })
         await update.message.reply_text(
-            f"تمت إضافة الملف ({len(queue)}/5). أرسل ملفاً آخر أو اضغط «إنهاء التحويل»."
+            f"تمت إضافة الملف ({count}/5). أرسل ملفاً آخر أو اضغط «إنهاء التحويل»."
         )
         return
 
@@ -243,7 +252,7 @@ async def receive_file(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 async def finish_batch(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
-    await query.answer()
+    # The Supabase webhook already acknowledged this callback immediately.
     queue = list(context.user_data.get("queued_files") or [])
     operation = context.user_data.get("operation")
     if not context.user_data.get("batch_mode") or not operation:
